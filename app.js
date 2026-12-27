@@ -8,7 +8,7 @@ const mitVorzeichen = (w) => (w >= 0.05 ? '+' : '') + zahl(w);
 
 const verlauf = [];                      // letzte 2 Sekunden: { t, kamera, oben, kompass }
 let jetzt = null, gps = null, strom = null, gestartet = false;
-const ergebnis = { drift: [], bildwinkel: [], kippen: [], foto: '', kamera: '', unterbrochen: 0 };
+const ergebnis = { drift: [], bildwinkel: [], kippen: [], foto: [], kamera: '', unterbrochen: 0 };
 
 function melden(text, fehler = false) {
   $('meldung').textContent = text;
@@ -167,12 +167,12 @@ function kippenAuswerten() {
 
 // --- 4. Kamera und Foto ----------------------------------------------------
 
-async function kameraStarten(deviceId) {
+async function kameraStarten(deviceId, { width, height } = { width: 1920, height: 1080 }) {
   if (!navigator.mediaDevices) throw new Error('nicht verfügbar');
   strom?.getTracks().forEach((s) => s.stop());
   strom = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { width: { ideal: 1920 }, height: { ideal: 1080 }, ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }) },
+    video: { width: { ideal: width }, height: { ideal: height }, ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }) },
   });
   $('video').srcObject = strom;
 }
@@ -192,39 +192,57 @@ $('kamera').onchange = async () => {
     await kameraStarten($('kamera').value);
     await kameraEinrichten();
     // Der Bildwinkel gehört zur vorherigen Kamera.
-    linkeMarke = null; $('b-rechts').disabled = true; ergebnis.bildwinkel = []; $('b-liste').replaceChildren(); ergebnis.foto = ''; $('f-ergebnis').textContent = '';
+    linkeMarke = null; $('b-rechts').disabled = true; ergebnis.bildwinkel = []; $('b-liste').replaceChildren(); ergebnis.foto = []; $('f-liste').replaceChildren();
     berichten();
   } catch (e) { melden('Kamera: ' + e.message, true); }
 };
 
 $('f-foto').onclick = async () => {
-  $('f-foto').disabled = true;
-  $('f-ergebnis').textContent = 'Wird aufgenommen …';
-  ergebnis.foto = await fotoPruefen();
-  $('f-ergebnis').textContent = ergebnis.foto;
+  $('f-foto').disabled = $('kamera').disabled = true;
+  $('f-liste').replaceChildren();
+  ergebnis.foto = [];
+  try { await fotoPruefen(); } catch (e) { fotoZeile(`Abgebrochen: ${fehlerText(e)}`); }
+  await kameraNeu({ width: 1920, height: 1080 }).then(kameraEinrichten).catch((e) => melden('Kamera: ' + e.message, true));
   $('f-foto').disabled = false;
-  berichten();
 };
+
+const fehlerText = (e) => `${e.name}${e.message ? ', ' + e.message : ''}`;
+const fotoZeile = (text) => { ergebnis.foto.push(text); zeile('f-liste', text); berichten(); };
+const mitFrist = (versprechen, sekunden) => Promise.race([versprechen,
+  new Promise((_, ab) => setTimeout(() => ab(new Error(`keine Antwort nach ${sekunden} s`)), sekunden * 1000))]);
+
+async function kameraNeu(video) {
+  if (simulation) return;
+  await kameraStarten($('kamera').value, video);
+  await mitFrist($('video').play(), 5);
+  // Die Aufnahme braucht nach dem Start einen Moment.
+  await new Promise((weiter) => setTimeout(weiter, 800));
+}
+
+/** Prüft jede Größe mit frisch gestarteter Kamera: In Safari kann ein Fehlversuch alle folgenden blockieren. */
 async function fotoPruefen() {
-  const video = `${$('video').videoWidth} x ${$('video').videoHeight}`;
-  if (!('ImageCapture' in window)) return `Kein echtes Foto möglich, Videobild ${video}.`;
-  const aufnahme = new ImageCapture(strom.getVideoTracks()[0]);
-  let max = null;
+  if ('ImageCapture' in window) {
+    for (const [breite, hoehe] of [[], [1920, 1080], [4032, 2268], [4032, 3024]]) {
+      const name = breite ? `Foto ${breite} x ${hoehe}` : 'Foto ohne Größenangabe';
+      melden(`Prüfe ${name} …`);
+      try {
+        await kameraNeu({ width: 1920, height: 1080 });
+        const aufnahme = new ImageCapture(strom.getVideoTracks()[0]);
+        const datei = await mitFrist(aufnahme.takePhoto(breite ? { imageWidth: breite, imageHeight: hoehe } : undefined), 12);
+        const bild = await createImageBitmap(datei);
+        fotoZeile(`${name}: erhalten ${bild.width} x ${bild.height}, ${zahl(datei.size / 1e6)} MB`);
+        bild.close();
+      } catch (e) { fotoZeile(`${name}: fehlgeschlagen (${fehlerText(e)})`); }
+    }
+  } else fotoZeile('Echtes Foto: von diesem Browser nicht unterstützt');
+
+  // Ersatzweg, falls Safari kein echtes Foto liefert: Einzelbild aus dem Video in höchster Auflösung.
+  melden('Prüfe Videobild …');
   try {
-    const f = await aufnahme.getPhotoCapabilities();
-    if (f.imageWidth?.max) max = { imageWidth: f.imageWidth.max, imageHeight: f.imageHeight.max };
-  } catch { /* dann ohne Größenangabe */ }
-  // Ohne Angabe wählt Safari die kleinste Größe, deshalb zuerst die größte verlangen.
-  for (const wunsch of [max, undefined]) {
-    if (wunsch === null) continue;
-    try {
-      const datei = await aufnahme.takePhoto(wunsch);
-      const bild = await createImageBitmap(datei);
-      const text = `Foto ${bild.width} x ${bild.height}, ${zahl(datei.size / 1e6)} MB, ${datei.type || 'Format unbekannt'}. Gemeldetes Maximum ${max ? max.imageWidth + ' x ' + max.imageHeight : 'unbekannt'}, Video ${video}.`;
-      bild.close();
-      return text;
-    } catch (e) { if (!wunsch) return `Foto fehlgeschlagen (${e.name}), Videobild ${video}.`; }
-  }
+    await kameraNeu({ width: 3840, height: 2160 });
+    fotoZeile(`Videobild in höchster Auflösung: ${$('video').videoWidth} x ${$('video').videoHeight}`);
+  } catch (e) { fotoZeile(`Videobild 4K: fehlgeschlagen (${fehlerText(e)})`); }
+  melden('Fotoprüfung fertig.');
 }
 
 // --- 5. Bericht ------------------------------------------------------------
@@ -238,7 +256,7 @@ function berichten() {
   if (ergebnis.unterbrochen) z.push(`Achtung: Seite während der Driftmessung ${ergebnis.unterbrochen}-mal verlassen.`);
   for (const b of ergebnis.bildwinkel) z.push(`Bildwinkel Breite: ${zahl(b.breite)}° bei ${b.video}`);
   for (const k of ergebnis.kippen) z.push(`Kompass bei ${k.stufe}°: Oberkante ${k.oben === null ? '–' : zahl(k.oben, 0) + '°'}, Kamera ${k.kamera === null ? '–' : zahl(k.kamera, 0) + '°'}`);
-  if (ergebnis.foto) z.push(ergebnis.foto);
+  z.push(...ergebnis.foto);
   $('bericht').textContent = z.join('\n');
   return z.join('\n');
 }
