@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<title>Gipfelblick Sensortest</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<header>
+  <h1>Gipfelblick <span>Sensortest</span></h1>
+</header>
+
+<div id="oben">
+<div id="sucher">
+  <video id="video" playsinline muted autoplay></video>
+  <i class="marke links"></i><i class="marke rechts"></i><i class="kreuz"></i>
+</div>
+<p id="meldung" role="status">Hochformat, im Freien, Blick auf ein weit entferntes Ziel.</p>
+</div>
+
+<main>
+  <button id="start" class="haupt">Sensoren und Kamera starten</button>
+
+  <dl id="werte">
+    <div><dt>Drehung</dt><dd id="w-azimut">–</dd></div>
+    <div><dt>Höhenwinkel</dt><dd id="w-hoehe">–</dd></div>
+    <div><dt>Schräglage</dt><dd id="w-roll">–</dd></div>
+    <div><dt>Kompass</dt><dd id="w-kompass">–</dd></div>
+    <div><dt>GPS-Höhe</dt><dd id="w-gps">–</dd></div>
+    <div><dt>Messrate</dt><dd id="w-rate">–</dd></div>
+  </dl>
+
+  <section>
+    <h2>1. Drift</h2>
+    <p>Kreuz auf ein Ziel in mindestens 1 km Entfernung richten und merken. Danach normal umsehen. Nach 1, 3 und 5 Minuten dasselbe Ziel anpeilen und messen. Die Seite offen lassen.</p>
+    <div class="knoepfe"><button id="d-ziel" disabled>Ziel merken</button><button id="d-messen" disabled>Messen</button></div>
+    <p class="uhr" id="d-uhr"></p>
+    <ol id="d-liste"></ol>
+  </section>
+
+  <section>
+    <h2>2. Bildwinkel</h2>
+    <p>iPhone am Stand drehen, nicht zur Seite gehen. Dasselbe Ziel zuerst auf die linke, dann auf die rechte Marke legen.</p>
+    <div class="knoepfe"><button id="b-links" disabled>Ziel an linker Marke</button><button id="b-rechts" disabled>Ziel an rechter Marke</button></div>
+    <ol id="b-liste"></ol>
+  </section>
+
+  <section>
+    <h2>3. Kompass beim Kippen</h2>
+    <p>iPhone flach halten, Oberkante zum Ziel. Starten, dann in etwa 20 Sekunden langsam aufrichten, bis die Kamera leicht nach oben schaut. Die Richtung beibehalten.</p>
+    <div class="knoepfe"><button id="k-start" disabled>Kippen starten</button></div>
+    <table id="k-tabelle" hidden><thead><tr><th>Höhenwinkel</th><th>zur Oberkante</th><th>zur Kamera</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>4. Foto</h2>
+    <p>Prüft nur, welche Auflösung Safari liefert. Das Bild wird nicht gespeichert.</p>
+    <label>Kamera <select id="kamera" disabled></select></label>
+    <div class="knoepfe"><button id="f-foto" disabled>Foto prüfen</button></div>
+    <p id="f-ergebnis"></p>
+  </section>
+
+  <section>
+    <h2>5. Ergebnis</h2>
+    <p>Der Bericht enthält keine Koordinaten und kein Bild.</p>
+    <div class="knoepfe"><button id="e-teilen">Bericht teilen</button><button id="e-kopieren">Kopieren</button></div>
+    <pre id="bericht"></pre>
+  </section>
+  <footer>Alle Daten bleiben am Gerät. Kein Ersatz für Karte oder GPS-Track.</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
